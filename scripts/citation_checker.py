@@ -85,9 +85,11 @@ def parse_bib_file(filepath: Path) -> list[BibEntry]:
     """Parse a .bib file and extract entries."""
     entries = []
     content = filepath.read_text(encoding="utf-8", errors="replace")
-    # Match @type{key, ... }
+    # Match @type{key, ... } — the closing brace may sit on its own line or at
+    # the end of the last field line (e.g. `, doi={...} }`), so accept any "}"
+    # followed only by whitespace/% comments before the next entry or EOF.
     entry_pattern = re.compile(
-        r"@(\w+)\{([^,\s]+)\s*,(.+?)\n\}",
+        r"@(\w+)\s*\{([^,\s]+)\s*,(.+?)\}\s*(?=(?:%[^\n]*\n\s*)*(?:@|\Z))",
         re.DOTALL,
     )
 
@@ -132,17 +134,24 @@ def parse_bib_file(filepath: Path) -> list[BibEntry]:
 
 def _extract_field(body: str, field_name: str) -> Optional[str]:
     """Extract a field value from BibTeX body."""
-    pattern = re.compile(
-        rf"{field_name}\s*=\s*[\{{\"](.+?)[\}}\"]",
-        re.IGNORECASE | re.DOTALL,
-    )
+    # \b keeps "title" from matching inside "booktitle"
+    pattern = re.compile(rf"\b{field_name}\s*=\s*([\{{\"])", re.IGNORECASE)
     match = pattern.search(body)
-    if match:
-        value = match.group(1).strip()
-        # Handle nested braces
-        value = re.sub(r"\{([^}]*)\}", r"\1", value)
-        return value
-    return None
+    if not match:
+        return None
+    start = match.end()
+    if match.group(1) == '"':
+        end = body.find('"', start)
+        value = body[start:end if end != -1 else len(body)]
+    else:
+        # Walk balanced braces so titles like {A {U-Net} study} stay whole
+        depth, i = 1, start
+        while i < len(body) and depth:
+            depth += {"{": 1, "}": -1}.get(body[i], 0)
+            i += 1
+        value = body[start:i - 1] if depth == 0 else body[start:]
+    value = re.sub(r"\{([^}]*)\}", r"\1", value.strip())
+    return value
 
 
 def _clean_latex(text: str) -> str:
