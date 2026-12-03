@@ -219,3 +219,7 @@ python scripts/citation_checker.py references.bib --json
 **觉得有用就 [给个 Star](https://github.com/PHY041/claude-skill-citation-checker) 吧**
 
 </details>
+
+---
+
+Built by Haoyang Pang, founder of [Canlah AI](https://canlah.ai/?utm_source=github&utm_medium=readme&utm_campaign=claude-skill-citation-checker).
